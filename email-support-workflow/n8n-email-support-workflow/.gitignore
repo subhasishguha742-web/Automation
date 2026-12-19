@@ -1,0 +1,26 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+token.json
+secrets/
+
+# Local n8n data and logs
+.n8n/
+*.log
+
+# Temporary files and backups
+tmp/
+temp/
+*.bak
+*.swp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editor settings (remove this rule if you intentionally share project settings)
+.vscode/

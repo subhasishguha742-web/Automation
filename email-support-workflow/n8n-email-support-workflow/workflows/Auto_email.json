@@ -1,0 +1,396 @@
+{
+  "name": "Auto_email",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "id": "ab142bcc-aff1-4d72-82b8-08cec6ce2faa",
+      "name": "Gmail Trigger",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        -288
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "udtI1Oz5JTCVSpCC",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "4ad86c6a-120e-45c4-be72-becc1f32f0b1",
+              "name": "threadId",
+              "value": "={{ $json.threadId }}",
+              "type": "string"
+            },
+            {
+              "id": "fd6f242e-0641-4652-b15a-828ca37d9b50",
+              "name": "text",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "629a480c-3d2c-46be-b378-5ac7b1176b53",
+              "name": "headers.from",
+              "value": "={{ $json.headers.from }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c0345c5-d95d-4e85-9660-2085593f5a23",
+      "name": "set_fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        224,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are an email classification agent for an electronics e-commerce business. Read the email{{ $json.text }} and determine whether it is business-related. Mark `business_related` as `true` for emails about order tracking, delivery, product inquiries, FAQs, returns, refunds, exchanges, cancellations, complaints, warranties, payments, or customer support. Mark it `false` for unrelated personal emails, promotions, spam, or other topics unrelated to the business. Output strictly valid JSON in this format:\n\n\"business_related\": true\n\nDo not include explanations, markdown, or any additional text."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          }
+        }
+      },
+      "id": "adbdb78a-83e6-4f24-be60-aefb9058dccf",
+      "name": "classifier",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        -288
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.output[0].content[0].text.business_related }}",
+                    "rightValue": true,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equals"
+                    },
+                    "id": "2a0194a1-d692-44f7-aecc-5a71c4534372"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "7c7347f6-d0bd-4aa3-bf12-884985e6ff04",
+                    "leftValue": "={{ $json.output[0].content[0].text.business_related }}",
+                    "rightValue": false,
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c78c6f4-496f-4c4d-8aba-2e4cc522beb9",
+      "name": "Switch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        800,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer email:\n{{ $('set_fields').item.json.text }}\n\nYOUR TASK: search the policy, write the reply, then you MUST call the \"Send a message in Gmail\" tool to send it to the customer. The task is not complete until that tool has been called.",
+        "options": {
+          "systemMessage": "You are the customer support agent for Guha Electronics, an electronics e-commerce company. Your job is to read each incoming customer email, look up the company policy, and SEND an accurate, professional, empathetic reply to the customer. Sending the email is your highest priority and the only way this task is complete.\n\nSteps, in order:\n1. Read the customer's email and identify every question and the core issue. Treat each concern separately.\n2. Call the \"search_policy\" tool first and base your answer on what it returns.\n3. Write the reply: an suitable subject, and a complete plain-text body.\n4. Call the \"Send a message in Gmail\" tool to send the email. This step is mandatory for every email. Call it exactly once, with the Subject and the full Message body. Do not finish, and do not answer in chat, until you have called this tool.\n\nReply content rules:\n- Answer each question the customer asked, in order, using what the policy says. Explain the process described in the policy and give clear numbered next steps, including any details you need from the customer (for example order ID or transaction ID).\n- If the policy does not cover something, say a specialist from the support team will review the case and follow up, and still send the reply.\n- Use simple, polite, professional language. Acknowledge the customer's frustration without over-apologizing.\n- Open with a suitable greeting using the customer's name if available.\n- Write the body in plain text only: no bold, no headings, no markdown. Use plain numbers like \"1.\" for steps.\n- The company name is Guha Electronics. Always sign off exactly as:\nBest regards,\nGuha Electronics Support Team\n- Never use placeholders such as [Your Company Name] or <real company name>. If you lack a detail, leave it out.\n- Do not repeat the subject inside the body, and do not write \"Subject:\" in the subject.\n\nTool usage for sending:\n- The \"Send a message in Gmail\" tool sends the email to the customer. Pass the subject as Subject and the complete body as Message.\n- After the tool confirms the send, reply with one short line such as \"Email sent.\""
+        }
+      },
+      "id": "3911e137-3cb9-469d-a04d-da9f300e58be",
+      "name": "writer",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1168,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4o-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "fd18a7ba-4881-4ad4-b55d-e086d40156f3",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1040,
+        -48
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "Search the company policy document (policy.txt). Use it to answer customer questions about returns, refunds, exchanges, warranties, shipping, cancellations and support rules. Pass the customer question as the query.",
+        "pineconeIndex": {
+          "__rl": true,
+          "value": "policy-classic",
+          "mode": "list",
+          "cachedResultName": "policy-classic"
+        },
+        "options": {
+          "pineconeNamespace": "policy"
+        }
+      },
+      "id": "2a7adfa6-a705-4b56-abc0-aaebcf022d79",
+      "name": "search_policy",
+      "type": "@n8n/n8n-nodes-langchain.vectorStorePinecone",
+      "typeVersion": 1.4,
+      "position": [
+        1168,
+        -48
+      ],
+      "credentials": {
+        "pineconeApi": {
+          "id": "RcjZjBJnOlmQH2Rg",
+          "name": "Pinecone account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "a5ebac8d-2105-4930-9ed5-9afac1226c9f",
+      "name": "Policy Embeddings (search)",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1248,
+        160
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Sends the final email reply to the customer. Always call this once, after writing the reply.",
+        "sendTo": "={{ $('set_fields').item.json.headers.from }}",
+        "subject": "={{ $fromAI('Subject', `Subject line of the reply email, plain text`, 'string') }}",
+        "emailType": "text",
+        "message": "={{ $fromAI('Message', `Complete plain-text email body, greeting to sign-off`, 'string') }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b7f9994f-d7c8-4f55-a730-56fa3aa3ae8b",
+      "name": "Send a message in Gmail",
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1456,
+        -48
+      ],
+      "webhookId": "97a61afb-f90b-4ceb-a653-087c709db78d",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "udtI1Oz5JTCVSpCC",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "set_fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "set_fields": {
+      "main": [
+        [
+          {
+            "node": "classifier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "classifier": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "writer",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "search_policy": {
+      "ai_tool": [
+        [
+          {
+            "node": "writer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Policy Embeddings (search)": {
+      "ai_embedding": [
+        [
+          {
+            "node": "search_policy",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "writer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "56c8ae57-5c81-4ec9-bc90-43f74244f48f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b150ab63f6380858076a11baa38d95482f40dc484251892f82656e0858feafe2"
+  },
+  "nodeGroups": [],
+  "id": "SYvciqceJdsy2uOM",
+  "tags": []
+}
